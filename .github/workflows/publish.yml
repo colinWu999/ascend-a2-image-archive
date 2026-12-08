@@ -1,0 +1,30 @@
+name: Publish A2 archive
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch official blobs and verify the complete tar
+        run: python3 rebuild.py
+      - name: Publish single-file download
+        id: single
+        continue-on-error: true
+        run: python3 share.py
+      - name: Publish release parts if single-file hosting fails
+        if: steps.single.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name='vllm-ascend-a2-openeuler-arm64-20261207-r246.tar'
+          cd "$RUNNER_TEMP"
+          split -d -a 2 -b 1900M "$name" "$name.part"
+          sha256sum "$name" "$name".part* > SHA256SUMS
+          gh release create r246 --repo "$GITHUB_REPOSITORY" --title "Ascend A2 openEuler arm64 r246" --notes "Download all five parts and concatenate in numerical order to restore the tar. The full archive and part SHA-256 digests are included." "$name".part* SHA256SUMS
+
